@@ -1,0 +1,6 @@
+
+Grid Size,Iterations,Execution Time (seconds),Tolerance,Convergence
+64,9214,0.05922300,0.000001,Achieved
+128,31676,0.85506330,0.000001,Achieved
+256,107282,12.03848050,0.000001,Achieved
+512,353746,175.26109080,0.000001,Achieved
