@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="JacobiSequential.vcxproj" Id="e821bd9b-590a-4c03-b20d-d4889ba8c17d" />
+</Solution>
