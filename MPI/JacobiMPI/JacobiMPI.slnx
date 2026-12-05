@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="JacobiMPI.vcxproj" Id="01c995c5-4112-44ed-b8dc-5bbb71aaa815" />
+</Solution>
