@@ -10,19 +10,16 @@
 
 using namespace std;
 
-// Same settings as Sequential Jacobi.
 const double TOP_VALUE = 100.0;
 const double OTHER_BOUNDARY = 0.0;
 const double TOLERANCE = 1e-6;
 const int MAX_ITERATIONS = 1000000;
 
-// Convert a 2D row/column position into a 1D vector index.
 size_t indexOf(int row, int col, int width)
 {
     return static_cast<size_t>(row) * width + col;
 }
 
-// Perform one Jacobi iteration on the rows owned by this process.
 double performIteration(
     const vector<double>& current,
     vector<double>& next,
@@ -32,15 +29,11 @@ double performIteration(
     int width = N + 2;
     double localMaxChange = 0.0;
 
-    // Only calculate the interior rows owned by this process.
     for (int row = 1; row <= localRows; row++)
     {
         for (int col = 1; col <= N; col++)
         {
             size_t index = indexOf(row, col, width);
-
-            // Average the four neighbouring values.
-            // All values come from the previous iteration.
             double newValue = 0.25 * (
                 current[indexOf(row - 1, col, width)] +
                 current[indexOf(row + 1, col, width)] +
@@ -49,8 +42,6 @@ double performIteration(
                 );
 
             next[index] = newValue;
-
-            // Calculate the absolute change.
             double change = abs(newValue - current[index]);
 
             if (change > localMaxChange)
@@ -63,7 +54,6 @@ double performIteration(
     return localMaxChange;
 }
 
-// Exchange neighbouring rows between MPI processes.
 void exchangeHaloRows(
     vector<double>& current,
     int localRows,
@@ -74,8 +64,6 @@ void exchangeHaloRows(
     int up = (rank == 0) ? MPI_PROC_NULL : rank - 1;
     int down = (rank == size - 1) ? MPI_PROC_NULL : rank + 1;
 
-    // Send the last owned row down.
-    // Receive the upper neighbour's last row into the top halo.
     MPI_Sendrecv(
         &current[indexOf(localRows, 0, width)],
         width,
@@ -93,8 +81,6 @@ void exchangeHaloRows(
         MPI_STATUS_IGNORE
     );
 
-    // Send the first owned row up.
-    // Receive the lower neighbour's first row into the bottom halo.
     MPI_Sendrecv(
         &current[indexOf(1, 0, width)],
         width,
@@ -121,9 +107,6 @@ int main(int argc, char* argv[])
 
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &size);
-
-    //  Read the grid size.
-
 
     int N = 100;
     int validInput = 1;
@@ -174,23 +157,14 @@ int main(int argc, char* argv[])
     }
 
     int width = N + 2;
-
-    // Divide rows among processes.
-
-
     int baseRows = N / size;
     int remainder = N % size;
 
-    // Processes with lower ranks receive one extra row
-    // when the division is uneven.
     int localRows = baseRows + (rank < remainder ? 1 : 0);
 
-    // First global interior row owned by this process.
     int globalStartRow =
         rank * baseRows + min(rank, remainder) + 1;
 
-    // Each process stores:
-    // localRows owned rows + 2 halo rows.
     vector<double> current(
         static_cast<size_t>(localRows + 2) * width,
         OTHER_BOUNDARY
@@ -201,10 +175,6 @@ int main(int argc, char* argv[])
         OTHER_BOUNDARY
     );
 
-    // Initialise physical boundary conditions.
-
-
-    // Only process 0 has the physical top boundary.
     if (rank == 0)
     {
         for (int col = 0; col < width; col++)
@@ -213,13 +183,6 @@ int main(int argc, char* argv[])
             next[indexOf(0, col, width)] = TOP_VALUE;
         }
     }
-
-    // The physical bottom boundary is zero.
-    // All other boundary values are also zero.
-    // The vectors were initially filled with zero.
-
-    // Display row distribution.
-
 
     if (rank == 0)
     {
@@ -242,22 +205,13 @@ int main(int argc, char* argv[])
         }
     }
 
-    // Start parallel execution timing.
-
-
     int iterations = 0;
     double globalError = 0.0;
-
     MPI_Barrier(MPI_COMM_WORLD);
-
     double startTime = MPI_Wtime();
-
-    // Perform Jacobi iterations.
-
 
     while (iterations < MAX_ITERATIONS)
     {
-        // Exchange neighbouring rows before calculating.
         exchangeHaloRows(
             current,
             localRows,
@@ -266,7 +220,6 @@ int main(int argc, char* argv[])
             size
         );
 
-        // Calculate this process's assigned rows.
         double localError = performIteration(
             current,
             next,
@@ -274,7 +227,6 @@ int main(int argc, char* argv[])
             N
         );
 
-        // Find the maximum error across ALL processes.
         MPI_Allreduce(
             &localError,
             &globalError,
@@ -284,25 +236,19 @@ int main(int argc, char* argv[])
             MPI_COMM_WORLD
         );
 
-        // Swap arrays after all local calculations finish.
         current.swap(next);
 
         iterations++;
 
-        // All processes use the same global convergence value.
         if (globalError <= TOLERANCE)
         {
             break;
         }
     }
 
-        // Stop timing.
- 
-
     double localElapsed = MPI_Wtime() - startTime;
     double executionTime = 0.0;
 
-         // Use the slowest process's elapsed time.
     MPI_Reduce(
         &localElapsed,
         &executionTime,
@@ -312,9 +258,6 @@ int main(int argc, char* argv[])
         0,
         MPI_COMM_WORLD
     );
-
-     // Gather the final grid on process 0.
-
 
     vector<double> globalGrid;
     vector<int> receiveCounts;
@@ -330,13 +273,11 @@ int main(int argc, char* argv[])
         receiveCounts.resize(size);
         displacements.resize(size);
 
-        // Restore the physical top boundary.
         for (int col = 0; col < width; col++)
         {
             globalGrid[indexOf(0, col, width)] = TOP_VALUE;
         }
 
-        // Calculate the receive positions for every process.
         for (int process = 0; process < size; process++)
         {
             int rows =
@@ -350,7 +291,6 @@ int main(int argc, char* argv[])
         }
     }
 
-    // Send only owned rows, excluding halo rows.
     MPI_Gatherv(
         &current[indexOf(1, 0, width)],
         localRows * width,
@@ -365,9 +305,6 @@ int main(int argc, char* argv[])
         MPI_COMM_WORLD
     );
 
-    // Calculate final interior grid checksum.
-
-
     if (rank == 0)
     {
         double checksum = 0.0;
@@ -379,7 +316,6 @@ int main(int argc, char* argv[])
                 checksum += globalGrid[indexOf(row, col, width)];
             }
         }
-        // Display final results.
 
         cout << fixed << setprecision(8);
 
